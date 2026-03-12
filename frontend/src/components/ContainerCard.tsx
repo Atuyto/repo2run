@@ -60,9 +60,9 @@ export default function ContainerCard({ container, stats, onRefresh }: Props) {
       )}
 
       {/* Ports */}
-      {(container.Ports ?? []).filter((p) => p.PublicPort).length > 0 && (
+      {container.Ports.filter((p) => p.PublicPort).length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {(container.Ports ?? []).filter((p) => p.PublicPort).map((p, i) => (
+          {container.Ports.filter((p) => p.PublicPort).map((p, i) => (
             <PortBadge key={i} port={p} />
           ))}
         </div>

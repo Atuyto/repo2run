@@ -1,93 +1,93 @@
 # Repo2Run
 
-Self-hosted Docker manager — containers, images, stacks, networks, all in one place. No CLI needed.
+Interface web self-hosted pour gérer Docker — conteneurs, images, stacks, réseaux, tout au même endroit. Sans ligne de commande.
 
-I built this because I was tired of SSH-ing into my server just to restart a container or check what was eating all the RAM. The visual stack builder to compose multi-service setups was the main thing I wanted, everything else kind of grew from there.
+J'en avais marre de me connecter en SSH juste pour redémarrer un conteneur ou voir ce qui bouffait toute la RAM. Le builder visuel pour composer des environnements multi-services, c'était l'idée de départ — le reste a suivi naturellement.
 
 ![screenshot placeholder]
 
-## What it does
+## Ce que ça fait
 
-- Start / stop / delete containers, view live logs and stats (CPU, memory, network I/O)
-- Manage images and networks
-- Deploy Docker Compose stacks from the UI, with template support for common services (Postgres, MySQL, Redis…)
-- Visual drag-and-drop stack builder with Cloudflare tunnel and Git integration nodes
-- Multi-user setup with admin/viewer roles and JWT auth
-- Everything persisted in SQLite — no extra database to manage
+- Démarrer / arrêter / supprimer des conteneurs, voir les logs en direct et les stats (CPU, mémoire, réseau)
+- Gérer les images et les réseaux
+- Déployer des stacks Docker Compose depuis l'interface, avec des templates prêts à l'emploi (Postgres, MySQL, Redis…)
+- Builder visuel drag-and-drop avec support des tunnels Cloudflare et l'intégration Git
+- Multi-utilisateurs avec rôles admin/viewer et auth par JWT
+- Tout est persisté en SQLite — pas de base de données externe à gérer
 
-## Requirements
+## Prérequis
 
 - Docker + Docker Compose v2
-- Linux host (needs access to `/var/run/docker.sock`)
+- Hôte Linux (accès à `/var/run/docker.sock` requis)
 
-## Setup
+## Installation
 
 ```bash
 git clone https://github.com/your-username/repo2run.git
 cd repo2run
 cp .env.example .env
-# edit .env, at least change JWT_SECRET and ADMIN_PASSWORD
+# éditer .env, au minimum changer JWT_SECRET et ADMIN_PASSWORD
 docker compose up -d
 ```
 
-Then open `http://localhost:8080` and log in with the credentials from your `.env`.
+Ouvrir `http://localhost:8080` et se connecter avec les identifiants définis dans `.env`.
 
 ## Configuration
 
-Everything goes through `.env`:
+Tout passe par le fichier `.env` :
 
-| Variable | Default | Notes |
+| Variable | Défaut | Notes |
 |---|---|---|
-| `APP_PORT` | `8080` | Port exposed on the host |
-| `JWT_SECRET` | — | **Change this.** Long random string. |
-| `JWT_EXPIRY` | `7d` | How long tokens stay valid |
-| `ADMIN_USERNAME` | `admin` | First admin account |
-| `ADMIN_PASSWORD` | `admin123` | **Change this before first launch.** |
-| `COMPOSE_PROJECT_NAME` | `repo2run` | Docker Compose project label |
+| `APP_PORT` | `8080` | Port exposé sur l'hôte |
+| `JWT_SECRET` | — | **À changer.** Chaîne aléatoire longue. |
+| `JWT_EXPIRY` | `7d` | Durée de validité des tokens |
+| `ADMIN_USERNAME` | `admin` | Compte admin par défaut |
+| `ADMIN_PASSWORD` | `admin123` | **À changer avant le premier démarrage.** |
+| `COMPOSE_PROJECT_NAME` | `repo2run` | Label du projet Docker Compose |
 
-> Don't expose this on the public internet without putting it behind a reverse proxy with HTTPS first. It has access to your Docker socket.
+> Ne pas exposer sur internet sans un reverse proxy avec HTTPS devant. L'appli a accès au socket Docker de l'hôte.
 
-## Dev setup
+## Développement
 
-Running both services separately is faster for development:
+Lancer les deux services séparément est plus rapide pour itérer :
 
 ```bash
 # backend
 cd backend && npm install && npm run dev
 
-# frontend (separate terminal)
+# frontend (autre terminal)
 cd frontend && npm install && npm run dev
 ```
 
-The Vite dev server proxies `/api` to `localhost:3000`.
+Le serveur de dev Vite proxifie `/api` vers `localhost:3000`.
 
-## Project structure
+## Structure du projet
 
 ```
 repo2run/
 ├── backend/
 │   └── src/
-│       ├── routes/      # containers, images, stacks, compose…
-│       ├── services/    # dockerode wrapper, stats streaming
-│       ├── db/          # SQLite init + migrations
-│       └── middleware/  # JWT auth
+│       ├── routes/      # conteneurs, images, stacks, compose…
+│       ├── services/    # wrapper dockerode, streaming des stats
+│       ├── db/          # init SQLite + migrations
+│       └── middleware/  # auth JWT
 ├── frontend/
 │   └── src/
 │       ├── pages/
 │       ├── components/
 │       └── api/
-├── data/                # database (gitignored)
+├── data/                # base de données (ignorée par git)
 └── docker-compose.yml
 ```
 
-## Contributing
+## Contribuer
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Voir [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Security
+## Sécurité
 
-Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
+Lire [SECURITY.md](SECURITY.md) avant de signaler une vulnérabilité.
 
-## License
+## Licence
 
 [MIT](LICENSE)
