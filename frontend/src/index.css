@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .input {
+    @apply w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 bg-white
+           focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+           placeholder:text-gray-400 transition-shadow;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-600
+           hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors;
+  }
+}
+
+/* Smooth scrollbar in log viewer */
+.overflow-y-auto {
+  scrollbar-width: thin;
+  scrollbar-color: #374151 transparent;
+}
+
+/* Fade-in animation for toasts */
+@keyframes slide-in-from-right-5 {
+  from { transform: translateX(20px); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+.animate-in {
+  animation: slide-in-from-right-5 0.2s ease-out;
+}
