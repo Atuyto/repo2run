@@ -253,7 +253,7 @@ async function buildFromGit(
           // SPA Vite/React/Vue — multi-stage build puis nginx
           const outDir = pkg.build?.outDir ?? 'dist'
           // Always use npm in Docker (matches GitHub Actions workflow), ignore bun lockfile
-          const installCmd = 'RUN npm install'
+          const installCmd = 'RUN node --max-old-space-size=384 /usr/local/bin/npm install'
 
           // Detect GitHub Pages base path (e.g. base: '/repo-name/')
           let viteBase = '/'
@@ -277,7 +277,7 @@ async function buildFromGit(
           const patchViteConfig = viteBase !== '/' && viteConfigFile
             ? `RUN sed -i "s|base:.*|base: '/',|g" ${viteConfigFile}`
             : null
-          const buildCmd = 'RUN npm run build'
+          const buildCmd = 'RUN node --max-old-space-size=384 /usr/local/bin/npm run build'
 
           const nginxConf = [
             'server {',
