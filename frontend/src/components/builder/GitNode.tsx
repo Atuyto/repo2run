@@ -21,7 +21,7 @@ export function GitNode({ data }: NodeProps) {
     if (!block.repoUrl.trim()) return
     setDetecting(true)
     try {
-      const info = await detectRepoType(block.repoUrl, block.pat)
+      const info = await detectRepoType(block.repoUrl, block.pat, block.branch)
       const updated: GitBlock = {
         ...block,
         detectedType: info.type,
@@ -164,7 +164,7 @@ export function GitNode({ data }: NodeProps) {
 
       {block.detectedType === 'unknown' && (
         <div style={{ marginTop: 8, fontSize: 10, color: '#f87171' }}>
-          ⚠ Type non détecté — ajoutez un Dockerfile dans le repo
+          ⚠ Type non détecté — ajoutez un Dockerfile, ou un docker-compose.yml à la racine
         </div>
       )}
 

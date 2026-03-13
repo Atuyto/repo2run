@@ -57,6 +57,14 @@ function catalogIdFromImage(image: string): string {
   return SERVICE_CATALOG[SERVICE_CATALOG.length - 1].id
 }
 
+function catalogIdFromComposeService(service: { name: string; image?: string; buildContext?: string }): string {
+  if (service.image?.trim()) return catalogIdFromImage(service.image)
+  const hint = `${service.name} ${service.buildContext ?? ''}`.toLowerCase()
+  if (hint.includes('front') || hint.includes('web') || hint.includes('vite') || hint.includes('nginx')) return 'nginx'
+  if (hint.includes('back') || hint.includes('api') || hint.includes('node')) return 'node'
+  return 'custom'
+}
+
 function blockToNode(block: ServiceBlock, entry: ServiceCatalogEntry, position?: { x: number; y: number }): Node {
   return {
     id: block.id,
@@ -192,6 +200,100 @@ function EnvironmentBuilderInner() {
     if (info.type === 'unknown') return
     setEdges(currentEdges => {
       const buildEdges = currentEdges.filter(e => e.source === gitId)
+
+      if (info.type === 'compose' && info.composeServices && info.composeServices.length > 0) {
+        const gitNode = nodes.find(n => n.id === gitId)
+        const baseX = (gitNode?.position.x ?? 300) + 340
+        const baseY = gitNode?.position.y ?? 200
+
+        const connectedIds = buildEdges.map(e => e.target)
+        const connectedBlocks = blocks.filter(b => connectedIds.includes(b.id))
+
+        // Update already connected services in order.
+        const toUpdate = connectedBlocks.slice(0, info.composeServices.length)
+        if (toUpdate.length > 0) {
+          const updateMap = new Map<string, ServiceBlock>()
+          toUpdate.forEach((block, index) => {
+            const svc = info.composeServices![index]
+            const catalogId = catalogIdFromComposeService(svc)
+            const entry = catalogEntryFor(catalogId)
+            const serviceName = svc.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-') || block.name
+            updateMap.set(block.id, {
+              ...block,
+              catalogId,
+              name: serviceName,
+              image: svc.image?.trim() || entry.defaultImage,
+              ports: (svc.port && svc.containerPort)
+                ? [{ host: svc.port, container: svc.containerPort, protocol: 'tcp' }]
+                : entry.defaultPorts.map(p => ({ ...p })),
+            })
+          })
+          setBlocks(prev => prev.map(b => updateMap.get(b.id) ?? b))
+          setNodes(prev => prev.map(n => {
+            const updated = updateMap.get(n.id)
+            if (!updated) return n
+            const entry = catalogEntryFor(updated.catalogId)
+            return { ...n, data: { ...n.data, block: updated, color: entry.color, icon: entry.icon, onSelect: handleSelect } }
+          }))
+        }
+
+        // Create missing services not already connected.
+        const missing = info.composeServices.slice(connectedBlocks.length)
+        if (missing.length === 0) return currentEdges
+
+        const newBlocks: ServiceBlock[] = []
+        const newNodes: Node[] = []
+        const newEdges: Edge[] = []
+
+        for (let i = 0; i < missing.length; i++) {
+          const svc = missing[i]
+          const catalogId = catalogIdFromComposeService(svc)
+          const entry = catalogEntryFor(catalogId)
+          const svcId = newId()
+          const serviceName = svc.name.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-') || `${catalogId}-${idCounter}`
+
+          const block: ServiceBlock = {
+            id: svcId,
+            catalogId,
+            name: serviceName,
+            image: svc.image?.trim() || entry.defaultImage,
+            ports: (svc.port && svc.containerPort)
+              ? [{ host: svc.port, container: svc.containerPort, protocol: 'tcp' }]
+              : entry.defaultPorts.map(p => ({ ...p })),
+            envVars: [],
+            volumes: [],
+            dependsOn: [],
+            networks: [],
+            restartPolicy: 'unless-stopped',
+          }
+
+          const svcNode = blockToNode(block, entry, {
+            x: baseX,
+            y: baseY + (connectedBlocks.length + i) * 170,
+          })
+          svcNode.data = { ...svcNode.data, onSelect: handleSelect }
+
+          newBlocks.push(block)
+          newNodes.push(svcNode)
+          newEdges.push({
+            id: `e-${gitId}-${svcId}`,
+            source: gitId,
+            target: svcId,
+            type: 'default',
+            animated: true,
+            style: { strokeDasharray: '6 3', stroke: '#7c3aed', strokeWidth: 2 },
+            label: 'build',
+            labelStyle: { fill: '#a78bfa', fontSize: 11 },
+            labelBgStyle: { fill: '#1e1b4b' },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#7c3aed' },
+          })
+        }
+
+        setBlocks(prev => [...prev, ...newBlocks])
+        setNodes(prev => [...prev, ...newNodes])
+        return [...currentEdges, ...newEdges]
+      }
+
       if (buildEdges.length > 0) {
         // Update existing connected services
         setBlocks(prev => prev.map(b => {

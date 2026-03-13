@@ -89,7 +89,7 @@ export function GitRepoPickerModal({ pat, onConfirm, onClose }: Props) {
   async function handleConfirm() {
     if (!selected) return
     setDetecting(true)
-    const detected = await detectRepoType(selected.clone_url, pat).catch(() => null)
+    const detected = await detectRepoType(selected.clone_url, pat, selectedBranch).catch(() => null)
     setDetecting(false)
     onConfirm(selected.clone_url, selectedBranch, detected)
   }

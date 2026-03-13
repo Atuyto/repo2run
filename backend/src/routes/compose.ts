@@ -198,11 +198,53 @@ async function buildFromGit(
     // Remove .git to reduce context size
     fs.rmSync(path.join(tmpDir, '.git'), { recursive: true, force: true })
 
+    let buildContextDir = tmpDir
+    let dockerfilePath = path.join(buildContextDir, 'Dockerfile')
+    let dockerfileRel = 'Dockerfile'
+
+    // If no Dockerfile at root, try using the first buildable service from root compose.
+    if (!fs.existsSync(dockerfilePath)) {
+      const composeFile = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml']
+        .find(name => fs.existsSync(path.join(tmpDir, name)))
+
+      if (composeFile) {
+        try {
+          const doc = yaml.load(fs.readFileSync(path.join(tmpDir, composeFile), 'utf8')) as
+            { services?: Record<string, { build?: string | { context?: string; dockerfile?: string } }> } | undefined
+          const services = doc?.services ?? {}
+
+          let selectedBuild: string | { context?: string; dockerfile?: string } | undefined
+          for (const service of Object.values(services)) {
+            if (service?.build) {
+              selectedBuild = service.build
+              break
+            }
+          }
+
+          if (selectedBuild) {
+            const contextRel = typeof selectedBuild === 'string'
+              ? selectedBuild
+              : (selectedBuild.context ?? '.')
+            const candidateContext = path.resolve(tmpDir, contextRel)
+
+            if (candidateContext.startsWith(tmpDir) && fs.existsSync(candidateContext)) {
+              buildContextDir = candidateContext
+              dockerfileRel = typeof selectedBuild === 'string'
+                ? 'Dockerfile'
+                : (selectedBuild.dockerfile ?? 'Dockerfile')
+              dockerfilePath = path.resolve(buildContextDir, dockerfileRel)
+            }
+          }
+        } catch {
+          // Ignore compose parsing errors and continue with auto-detection below.
+        }
+      }
+    }
+
     // Auto-generate Dockerfile if missing
-    const dockerfilePath = path.join(tmpDir, 'Dockerfile')
     if (!fs.existsSync(dockerfilePath)) {
       let generatedLines: string[]
-      if (fs.existsSync(path.join(tmpDir, 'build.gradle.kts')) || fs.existsSync(path.join(tmpDir, 'build.gradle'))) {
+      if (fs.existsSync(path.join(buildContextDir, 'build.gradle.kts')) || fs.existsSync(path.join(buildContextDir, 'build.gradle'))) {
         // Java / Gradle — two-stage build with gradlew
         generatedLines = [
           'FROM eclipse-temurin:21-jdk-alpine AS build',
@@ -215,7 +257,7 @@ async function buildFromGit(
           'EXPOSE 8080',
           'ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/libs/*.jar"]',
         ]
-      } else if (fs.existsSync(path.join(tmpDir, 'pom.xml'))) {
+      } else if (fs.existsSync(path.join(buildContextDir, 'pom.xml'))) {
         // Java / Maven — two-stage build
         generatedLines = [
           'FROM maven:3.9-eclipse-temurin-21-alpine AS build',
@@ -228,7 +270,7 @@ async function buildFromGit(
           'EXPOSE 8080',
           'ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/target/*.jar"]',
         ]
-      } else if (fs.existsSync(path.join(tmpDir, 'requirements.txt'))) {
+      } else if (fs.existsSync(path.join(buildContextDir, 'requirements.txt'))) {
         // Python
         generatedLines = [
           'FROM python:3.12-alpine',
@@ -239,14 +281,14 @@ async function buildFromGit(
           'EXPOSE 8000',
           'CMD ["sh", "-c", "python main.py 2>/dev/null || python app.py 2>/dev/null || echo Container running"]',
         ]
-      } else if (fs.existsSync(path.join(tmpDir, 'package.json'))) {
-        const pkgRaw = fs.readFileSync(path.join(tmpDir, 'package.json'), 'utf8')
+      } else if (fs.existsSync(path.join(buildContextDir, 'package.json'))) {
+        const pkgRaw = fs.readFileSync(path.join(buildContextDir, 'package.json'), 'utf8')
         const pkg = JSON.parse(pkgRaw)
         const hasBuildScript = !!(pkg.scripts?.build)
         const isViteOrSpa =
-          fs.existsSync(path.join(tmpDir, 'vite.config.js')) ||
-          fs.existsSync(path.join(tmpDir, 'vite.config.ts')) ||
-          fs.existsSync(path.join(tmpDir, 'angular.json')) ||
+          fs.existsSync(path.join(buildContextDir, 'vite.config.js')) ||
+          fs.existsSync(path.join(buildContextDir, 'vite.config.ts')) ||
+          fs.existsSync(path.join(buildContextDir, 'angular.json')) ||
           hasBuildScript
 
         if (isViteOrSpa) {
@@ -258,10 +300,10 @@ async function buildFromGit(
           // Detect GitHub Pages base path (e.g. base: '/repo-name/')
           let viteBase = '/'
           const viteConfigFile = ['vite.config.ts', 'vite.config.js', 'vite.config.mts', 'vite.config.mjs']
-            .find(f => fs.existsSync(path.join(tmpDir, f)))
+            .find(f => fs.existsSync(path.join(buildContextDir, f)))
           if (viteConfigFile) {
             try {
-              const viteContent = fs.readFileSync(path.join(tmpDir, viteConfigFile), 'utf8')
+              const viteContent = fs.readFileSync(path.join(buildContextDir, viteConfigFile), 'utf8')
               // Match static: base: '/repo-name/'
               const staticMatch = viteContent.match(/\bbase\s*:\s*['"`]([^'"`/][^'"`]*)['"`]/)
               // Match conditional: base: ... ? '/repo-name/' : '/'
@@ -317,8 +359,8 @@ async function buildFromGit(
           ]
         }
       } else if (
-        fs.existsSync(path.join(tmpDir, 'index.html')) ||
-        fs.readdirSync(tmpDir).some(f => f.endsWith('.html'))
+        fs.existsSync(path.join(buildContextDir, 'index.html')) ||
+        fs.readdirSync(buildContextDir).some(f => f.endsWith('.html'))
       ) {
         // Site statique HTML pur — nginx direct
         generatedLines = [
@@ -333,15 +375,18 @@ async function buildFromGit(
           'Ajoutez un Dockerfile, ou un fichier index.html / package.json / requirements.txt / pom.xml / build.gradle.',
         )
       }
+      const dockerfileDir = path.dirname(dockerfilePath)
+      fs.mkdirSync(dockerfileDir, { recursive: true })
       fs.writeFileSync(dockerfilePath, generatedLines.join('\n'))
     }
 
-    // Build Docker image from the cloned repo
-    const allFiles = getAllFilesRelative(tmpDir)
+    // Build Docker image from the selected context directory.
+    const allFiles = getAllFilesRelative(buildContextDir)
+    if (!allFiles.includes(dockerfileRel)) allFiles.push(dockerfileRel)
     const buildStream = await new Promise<NodeJS.ReadableStream>((resolve, reject) => {
       docker.buildImage(
-        { context: tmpDir, src: allFiles },
-        { t: imageName },
+        { context: buildContextDir, src: allFiles },
+        { t: imageName, dockerfile: dockerfileRel },
         (err: any, stream: any) => { if (err) return reject(err); resolve(stream) },
       )
     })
